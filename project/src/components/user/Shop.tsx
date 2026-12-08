@@ -9,28 +9,8 @@ import { getLocalizedProductName, getLocalizedProductDescription, getLocalizedPr
 import { getPromoLabel, getPromoBuyGetFreeText } from '../../utils/promoLocale';
 import { ShoppingCart, Package, Check, AlertCircle, X, ShoppingBag, Minus, Plus, Gift, Sparkles, Search, SlidersHorizontal } from 'lucide-react';
 import { sendOrderPlacedNotification } from '../../utils/notifications';
-import { MasonryGrid } from './MasonryGrid';
 import { removePaymentProof, uploadPaymentProof } from '../../lib/paymentProof';
 import { PaymentProofFields } from './PaymentProofFields';
-
-function getMasonryColumns(width: number) {
-  if (width >= 1280) return 4;
-  if (width >= 1024) return 3;
-  if (width >= 640) return 2;
-  return 1;
-}
-
-function useMasonryColumns() {
-  const [columns, setColumns] = useState(() => (typeof window === 'undefined' ? 3 : getMasonryColumns(window.innerWidth)));
-
-  useEffect(() => {
-    const onResize = () => setColumns(getMasonryColumns(window.innerWidth));
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
-  }, []);
-
-  return columns;
-}
 
 interface Product {
   id: string;
@@ -113,7 +93,6 @@ export default function Shop() {
   const [orderQuantity, setOrderQuantity] = useState(1);
   const [addingToCart, setAddingToCart] = useState<string | null>(null);
   const [cardQuantities, setCardQuantities] = useState<Record<string, number>>({});
-  const masonryColumns = useMasonryColumns();
 
   useEffect(() => {
     loadData();
@@ -681,12 +660,9 @@ export default function Shop() {
         </div>
       )}
 
-      <MasonryGrid
-        items={filteredProducts}
-        getKey={(product) => product.id}
-        columns={masonryColumns}
-        gap={16}
-        renderItem={(product) => {
+      {/* Classic grid: every card the same size, square photos, aligned rows */}
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-5 gap-3 sm:gap-4">
+        {filteredProducts.map((product) => {
           const originalPrice = prices[product.id];
           const promo = promotions[product.id];
           const cardQty = getCardQty(product.id);
@@ -696,7 +672,8 @@ export default function Shop() {
 
           return (
             <div
-              className={`group bg-white rounded-2xl border overflow-hidden shadow-sm hover:shadow-lg transition-all duration-200 relative flex flex-col ${
+              key={product.id}
+              className={`group bg-white rounded-2xl border overflow-hidden shadow-sm hover:shadow-lg transition-all duration-200 relative flex flex-col h-full ${
                 promo ? 'border-red-400 ring-2 ring-red-400/60 shadow-red-100' : 'border-gray-200 hover:border-gray-300'
               } ${!isAvailable ? 'opacity-75' : ''}`}
             >
@@ -707,12 +684,11 @@ export default function Shop() {
                 </div>
               )}
 
-              {product.image_url && (
-                <div className="relative w-full bg-gray-50">
+              <div className="relative w-full aspect-square bg-white border-b border-gray-100">
                   <img loading="lazy" decoding="async"
-                    src={product.image_url}
+                    src={product.image_url || `${import.meta.env.BASE_URL}logo.webp`}
                     alt={getLocalizedProductName(product, language)}
-                    className="w-full h-auto block"
+                    className="absolute inset-0 w-full h-full object-contain p-2 sm:p-3 transition-transform duration-300 group-hover:scale-[1.03]"
                     onError={(e) => {
                       e.currentTarget.onerror = null;
                       e.currentTarget.src = `${import.meta.env.BASE_URL}logo.webp`;
@@ -722,11 +698,10 @@ export default function Shop() {
                     <Sparkles className="w-2.5 h-2.5" />
                     {product.pv_value} PV
                   </div>
-                </div>
-              )}
+              </div>
 
               <div className="p-3 sm:p-4 flex flex-col flex-1">
-                <div className="flex items-center justify-between gap-2 mb-2">
+                <div className="flex flex-wrap items-center justify-between gap-1 mb-2">
                   <span className="text-[11px] font-semibold text-brand-700 bg-brand-50 px-2 py-0.5 rounded-full">
                     {getLocalizedProductType(product, language)}
                   </span>
@@ -736,8 +711,8 @@ export default function Shop() {
                   </span>
                 </div>
 
-                <h3 className="font-bold text-sm sm:text-base text-gray-900 mb-1 leading-snug">{getLocalizedProductName(product, language)}</h3>
-                <p className="text-xs text-gray-500 mb-3">{getLocalizedProductDescription(product, language)}</p>
+                <h3 className="font-bold text-sm sm:text-base text-gray-900 mb-1 leading-snug line-clamp-2 min-h-[2.5rem] sm:min-h-[2.75rem]" title={getLocalizedProductName(product, language)}>{getLocalizedProductName(product, language)}</h3>
+                <p className="text-xs text-gray-500 mb-3 line-clamp-2" title={getLocalizedProductDescription(product, language)}>{getLocalizedProductDescription(product, language)}</p>
 
                 {promo && (
                   <div className="mb-2 px-2.5 py-1.5 bg-red-50 border border-red-100 rounded-lg">
@@ -832,8 +807,8 @@ export default function Shop() {
               </div>
             </div>
           );
-        }}
-      />
+        })}
+      </div>
 
       {filteredProducts.length === 0 && (
         <div className="text-center py-16 bg-white rounded-2xl border border-gray-200">
