@@ -7,19 +7,23 @@ import { AdminDashboard, prefetchAdminPages } from './admin/AdminDashboard';
 import { NotificationBell } from './NotificationBell';
 import { supabase } from '../lib/supabase';
 import { onAppResume } from '../lib/appLifecycle';
+import { navigate, useRoute } from '../lib/router';
 
 export function Dashboard() {
   const { profile, signOut, isMaster, hasPermission, isAdminOrManager } = useAuth();
   const { language, setLanguage, t } = useLanguage();
-  const [activeTab, setActiveTab] = useState('overview');
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [screenSize, setScreenSize] = useState<'mobile' | 'tablet' | 'desktop'>('desktop');
-  const [viewMode, setViewMode] = useState<'admin' | 'user'>('admin');
   const [unreadCount, setUnreadCount] = useState(0);
 
   const isAdmin = isAdminOrManager;
-  const showAdminView = isAdmin && viewMode === 'admin';
+  // The page comes from the address bar (/shop, /admin/products ...).
+  const route = useRoute();
+  const viewMode: 'admin' | 'user' = isAdmin && (route.admin || route.page === '') ? 'admin' : 'user';
+  const showAdminView = viewMode === 'admin';
+  const activeTab = route.page || (showAdminView ? 'overview' : 'shop');
+  const setActiveTab = (tab: string) => navigate({ admin: showAdminView, page: tab });
   const isMobile = screenSize === 'mobile';
 
   useEffect(() => {
@@ -128,13 +132,31 @@ export function Dashboard() {
 
   const tabs = showAdminView ? adminTabs : userTabs;
 
+  // Keep the address valid: customers cannot open /admin/..., unknown or
+  // not-allowed pages go to the first page, and '/' shows the real address.
+  const validTab = tabs.some((tab) => tab.id === activeTab);
+  useEffect(() => {
+    if (!profile) return;
+    if (route.admin && !isAdmin) {
+      navigate({ admin: false, page: 'shop' }, true);
+    } else if (!validTab || route.page === '') {
+      navigate({ admin: showAdminView, page: validTab ? activeTab : tabs[0]?.id || '' }, true);
+    }
+  }, [profile, route.admin, route.page, isAdmin, showAdminView, validTab, activeTab, tabs]);
+
+  // Page title in the browser tab and history: "Cart · LC Store".
+  const activeLabel = tabs.find((tab) => tab.id === activeTab)?.label;
+  useEffect(() => {
+    document.title = activeLabel ? `${activeLabel} · LC Store` : 'LC Store';
+  }, [activeLabel]);
+
   const toggleView = () => {
-    setViewMode(viewMode === 'admin' ? 'user' : 'admin');
-    setActiveTab('overview');
+    navigate(viewMode === 'admin' ? { admin: false, page: 'shop' } : { admin: true, page: 'overview' });
   };
 
   const handleSignOut = async () => {
     try {
+      window.history.replaceState(null, '', import.meta.env.BASE_URL);
       await signOut();
     } catch (error) {
       console.error('Error signing out:', error);
@@ -146,23 +168,17 @@ export function Dashboard() {
     if (isMobile) setSidebarOpen(false);
   };
 
-  // Notifications store an action_url like '/orders' or '/admin/orders', a
-  // holdover from routes this app never actually has - it's a single-page
-  // tab switcher, not a router, so rendering that as a real <a href> made
-  // "view details" 404 (no server-side route to match it). Resolve it to a
-  // tab switch here instead.
+  // Notifications store an action_url like '/orders' or '/admin/orders':
+  // these are the app's page addresses.
   const navigateToNotificationTarget = (actionUrl: string | null | undefined) => {
     if (!actionUrl) return;
 
     if (actionUrl.startsWith('/admin/')) {
-      setViewMode('admin');
-      setActiveTab(actionUrl.slice('/admin/'.length) || 'overview');
+      navigate({ admin: true, page: actionUrl.slice('/admin/'.length).split('/')[0] || 'overview' });
     } else if (actionUrl === '/') {
-      setViewMode(isAdmin ? 'admin' : 'user');
-      setActiveTab(isAdmin ? 'overview' : 'shop');
+      navigate(isAdmin ? { admin: true, page: 'overview' } : { admin: false, page: 'shop' });
     } else {
-      setViewMode('user');
-      setActiveTab(actionUrl.slice(1) || 'shop');
+      navigate({ admin: false, page: actionUrl.slice(1).split('/')[0] || 'shop' });
     }
     if (isMobile) setSidebarOpen(false);
   };
